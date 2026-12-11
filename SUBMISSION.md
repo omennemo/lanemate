@@ -3,6 +3,11 @@
 > Paste-ready text for the Devpost "Project Story" field (Markdown with LaTeX).
 > Numbers come from the default run (seed 7). If you change the dataset or seed, re-run `python3 src/pool.py` and update them.
 
+## Try it
+
+- **Live demo:** https://omennemo.github.io/lanemate/ (Relate runs in your browser via WebAssembly)
+- **Code:** https://github.com/omennemo/lanemate
+
 ## Elevator pitch (181 characters)
 
 Small sellers can't get courier bulk discounts alone. LaneMate uses a Relate graph to pool nearby sellers into shared lanes that reach discount tiers: 17.4% saved on synthetic data.
@@ -43,12 +48,13 @@ with $r_0$ the retail rate and $K$ a fixed monthly pool cost. Pools that can't c
 
 **Discovery:** agglomerative merging over the `NEAR` graph with *complete linkage*. Two pools merge only if **every** pair of members is within the radius (40 km by default), so one pickup run stays feasible. Lane volumes, tier pricing and every seller's saving are computed in **Cypher**, and an independent Python model re-prices all 110 lanes. The run fails if they disagree.
 
-**App:** a React + Vite UI over a small Python API that serves the saved store. It has a canvas graph, live controls, a what-if panel and a read-only Cypher console. "Save to Relate" persists the pools you are looking at.
+**App:** a React + Vite UI with a canvas graph, live controls, a what-if panel and a read-only Cypher console. "Save to Relate" persists the pools you are looking at. It runs two ways: locally over a small Python API serving the committed `data/pool.rl`, or as the live demo, where **Relate itself runs in the browser** (`@relate/relate-wasm` in a Web Worker). We ported the pool search to JavaScript and wrote a parity test that checks it reproduces the Python results exactly for 11 settings, and that the in-browser store answers Cypher the same as the CLI store. CI runs that test before every deploy.
 
 ## Challenges we ran into
 
 - **Greedy search had nothing to climb.** A hard tier step means merging two small sellers gains exactly zero, so the search never started. We guided the merges with a smoothed, interpolated discount curve and scored the result with the real steps.
 - **Our first headline was too good.** Pooling by fixed city hubs "saved" 31%, but that ignores distance: 32% of pooled seller pairs were more than 40 km apart (Pune with Mumbai, Siliguri with Kolkata). We now show it as an infeasible upper bound, and the honest figure is 17.4%.
+- **Two engines, one answer.** Porting to the browser exposed bugs that only a parity test would find: Python 3.12+ sums floats with compensation (so a naive JS sum can flip a near-tie in the merge order), and a pool cost passed as JSON `2000` became an integer in Cypher, so `2000 / 88` silently truncated to 22. Both are fixed and now guarded by the test.
 - **A bug our own validation caught.** Saving with the tier-discount slider below 100% failed because the graph priced lanes at full discounts while the model used scaled ones. We fixed it by applying the scale in the Cypher pricing as well, and made Save send the exact parameters on screen.
 
 ## What we learned

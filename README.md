@@ -2,6 +2,8 @@
 
 Small sellers can't reach courier volume discounts alone. LaneMate uses a Relate graph to find which sellers can realistically ship together, and prices what their combined volume unlocks.
 
+**Live demo: https://omennemo.github.io/lanemate/** (Relate runs inside your browser tab as WebAssembly; nothing is sent to a server. First load downloads about 3 MB and takes a few seconds.)
+
 ## Use case
 
 Sellers shipping 50–200 orders a month pay retail courier rates, while couriers discount **per lane** by monthly volume (in our illustrative rate cards: about 40–45% off at 1,000+ shipments to one destination). No small seller gets near those tiers, and nobody pools them.
@@ -69,6 +71,15 @@ Prefer the terminal? [`queries.cypher`](queries.cypher) has 8 queries (pools, on
 ```bash
 relate query --database data/pool.rl "MATCH (p:Pool) RETURN p.id, p.name, p.size, p.volume, round(p.net_saving) ORDER BY p.volume DESC"
 ```
+
+### The browser demo (GitHub Pages)
+
+The live demo is the same React app with a different backend, chosen at build time (`VITE_BACKEND=wasm`):
+
+- **Relate in the tab.** `@relate/relate-wasm` runs in a Web Worker. It rebuilds the graph from `ui/public/seed.json` (exported from `data/pool.rl` by `src/export_seed.py`), computes the `NEAR` edges with `point.distance`, and prices pools with the same Cypher as `pool.py`. The Cypher console and "Save" talk to that in-tab store.
+- **Pool search ported to JavaScript** (`ui/src/engine/core.js`), mirroring the Python's arithmetic order and tie-breaking.
+- **Parity is tested, not assumed.** `cd ui && npm test` runs the real WASM engine and checks it reproduces the Python results for 11 settings (`ui/test/reference.json`, from `src/export_reference.py`), plus five Cypher probes against the CLI store. CI runs this before every deploy (`.github/workflows/pages.yml`).
+- **Differences from the local app:** the in-tab store is per visit and not persisted; the committed `data/pool.rl` remains the inspectable store.
 
 ## Where the data lives
 

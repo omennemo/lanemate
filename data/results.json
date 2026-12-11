@@ -1,0 +1,221 @@
+{
+ "params": {
+  "radius_km": 40.0,
+  "pool_cost": 2000.0,
+  "retail": 78
+ },
+ "strategies": [
+  {
+   "name": "Solo (today)",
+   "saved": 0.0,
+   "orders": 49945,
+   "avg": 78.0,
+   "pct": 0.0,
+   "pools": 0,
+   "note": "each seller on its own lane volume"
+  },
+  {
+   "name": "Pool by exact pickup zone",
+   "saved": 253924.17999999996,
+   "orders": 49945,
+   "avg": 72.91592391630795,
+   "pct": 6.518046261143668,
+   "pools": 16,
+   "note": "same zone only; feasible but too small to reach tiers"
+  },
+  {
+   "name": "Fixed city hubs (infeasible)",
+   "saved": 1218299.88,
+   "orders": 49945,
+   "avg": 53.60717028731605,
+   "pct": 31.272858606005062,
+   "pools": 6,
+   "note": "ignores distance: 32% of member pairs are >40 km apart; an upper bound, not a plan"
+  },
+  {
+   "name": "Graph-discovered pools",
+   "saved": 677021.5999999999,
+   "orders": 49945,
+   "avg": 64.44465712283512,
+   "pct": 17.378644714313946,
+   "pools": 11,
+   "note": "every member pair within 40 km, found over the NEAR graph"
+  }
+ ],
+ "sensitivity": [
+  {
+   "radius": 20,
+   "tier_scale": 0.5,
+   "pct": 2.340676025679531,
+   "pools": 11
+  },
+  {
+   "radius": 20,
+   "tier_scale": 0.75,
+   "pct": 4.6312622089426565,
+   "pools": 14
+  },
+  {
+   "radius": 20,
+   "tier_scale": 1.0,
+   "pct": 7.119414432799154,
+   "pools": 15
+  },
+  {
+   "radius": 40,
+   "tier_scale": 0.5,
+   "pct": 7.5541788274794595,
+   "pools": 9
+  },
+  {
+   "radius": 40,
+   "tier_scale": 0.75,
+   "pct": 12.395967358966658,
+   "pools": 10
+  },
+  {
+   "radius": 40,
+   "tier_scale": 1.0,
+   "pct": 17.378644714313946,
+   "pools": 11
+  },
+  {
+   "radius": 80,
+   "tier_scale": 0.5,
+   "pct": 9.616941456114546,
+   "pools": 8
+  },
+  {
+   "radius": 80,
+   "tier_scale": 0.75,
+   "pct": 15.698299283057517,
+   "pools": 9
+  },
+  {
+   "radius": 80,
+   "tier_scale": 1.0,
+   "pct": 21.877337378808996,
+   "pools": 9
+  }
+ ],
+ "cost_sensitivity": [
+  {
+   "pool_cost": 0,
+   "pct": 17.980966755739004,
+   "pools": 12
+  },
+  {
+   "pool_cost": 2000,
+   "pct": 17.378644714313946,
+   "pools": 11
+  },
+  {
+   "pool_cost": 10000,
+   "pct": 15.527373444121865,
+   "pools": 8
+  },
+  {
+   "pool_cost": 25000,
+   "pct": 13.067556363281659,
+   "pools": 4
+  }
+ ],
+ "recruit": {
+  "P02": [],
+  "P01": [],
+  "P03": [],
+  "P05": [],
+  "P04": [],
+  "P08": [],
+  "P06": [],
+  "P07": [],
+  "P09": [],
+  "P10": [],
+  "P11": [
+   {
+    "seller": "S241",
+    "orders": 177,
+    "gain": 110
+   }
+  ]
+ },
+ "couriers": {
+  "IndiaPost+": {
+   "base": 92,
+   "tiers": [
+    [
+     0,
+     0.0
+    ],
+    [
+     250,
+     0.08
+    ],
+    [
+     600,
+     0.2
+    ],
+    [
+     1000,
+     0.35
+    ]
+   ]
+  },
+  "RoadRunner": {
+   "base": 78,
+   "tiers": [
+    [
+     0,
+     0.0
+    ],
+    [
+     400,
+     0.1
+    ],
+    [
+     800,
+     0.25
+    ],
+    [
+     1200,
+     0.45
+    ]
+   ]
+  },
+  "SwiftEx": {
+   "base": 84,
+   "tiers": [
+    [
+     0,
+     0.0
+    ],
+    [
+     300,
+     0.12
+    ],
+    [
+     600,
+     0.25
+    ],
+    [
+     1000,
+     0.4
+    ]
+   ]
+  }
+ },
+ "dests": [
+  "Ahmedabad",
+  "Bengaluru",
+  "Chennai",
+  "Delhi",
+  "Hyderabad",
+  "Jaipur",
+  "Kolkata",
+  "Lucknow",
+  "Mumbai",
+  "Patna"
+ ],
+ "solo_sellers": 43,
+ "sellers": 400
+}

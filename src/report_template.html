@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LaneMate: pooled shipping graph</title>
+<style>
+  :root { --bg:#f7f6f2; --card:#fff; --ink:#1d1d1b; --mut:#6b6a63; --line:#e3e1d9; --acc:#0b6e4f; --warn:#b4540a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 28px 8px; }
+  h1 { margin:0 0 2px; font-size:22px; }
+  header p { margin:0; color:var(--mut); max-width:900px; }
+  .wrap { padding:0 28px 28px; }
+  .cards { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:14px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .card.hl { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
+  .card .t { font-size:12px; color:var(--mut); }
+  .card .v { font-size:26px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .card .s { font-size:12px; color:var(--mut); margin-top:2px; }
+  .bar { height:5px; background:var(--line); border-radius:3px; margin-top:8px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--acc); }
+  .main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:12px; }
+  .stage { background:var(--card); border:1px solid var(--line); border-radius:10px; position:relative; }
+  canvas { width:100%; height:560px; display:block; cursor:pointer; }
+  .legend { position:absolute; left:12px; top:10px; font-size:12px; color:var(--mut); display:flex; flex-wrap:wrap; gap:4px 12px; max-width:90%; }
+  .legend span::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--c); margin-right:5px; }
+  .hint { position:absolute; right:12px; bottom:10px; font-size:12px; color:var(--mut); }
+  aside { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; max-height:600px; overflow:auto; }
+  aside h2 { margin:0 0 2px; font-size:16px; }
+  aside .sub { color:var(--mut); font-size:12px; margin-bottom:10px; }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+  th,td { text-align:right; padding:4px 6px; border-bottom:1px solid var(--line); font-size:12.5px; }
+  th:first-child,td:first-child { text-align:left; }
+  th { color:var(--mut); font-weight:500; }
+  .good { color:var(--acc); font-weight:600; } .need { color:var(--warn); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+  .box { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .box h3 { margin:0 0 6px; font-size:13px; }
+  .note { color:var(--mut); font-size:12px; margin-top:6px; }
+  @media (max-width:900px){ .cards{grid-template-columns:1fr 1fr} .main,.grid2{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<header>
+  <h1>LaneMate: small sellers, pooled into shared courier lanes</h1>
+  <p>Each dot is a seller. Sellers whose pickups are within a courier-run of each other are grouped into a pool; a pool's combined volume per destination unlocks the courier's volume tiers. Synthetic data; rate cards are illustrative.</p>
+</header>
+<div class="wrap">
+  <div class="cards" id="cards"></div>
+  <div class="main">
+    <div class="stage"><canvas id="cv"></canvas><div class="hint">click a pool or a seller</div><div class="legend" id="legend"></div></div>
+    <aside id="panel"></aside>
+  </div>
+  <div class="grid2">
+    <div class="box"><h3>How robust is the saving?</h3><div id="sens"></div>
+      <div class="note">Graph-discovered pools, % saved vs shipping solo. Rows: max distance between any two pool members. Columns: share of the assumed tier discounts that couriers actually grant.</div></div>
+    <div class="box"><h3>What does running a pool cost?</h3><div id="costs"></div>
+      <div class="note">A fixed monthly cost per pool (pickup coordination). Pools that don't clear it are dissolved back to solo sellers.</div></div>
+  </div>
+</div>
+<script>
+const D = /*DATA*/null;
+const HUBCOL = {"Mumbai":"#0072B2","Delhi NCR":"#D55E00","Bengaluru":"#009E73","Chennai":"#CC79A7","Hyderabad":"#E69F00","Kolkata":"#56B4E9"};
+const inr = x => "₹" + Math.round(x).toLocaleString("en-IN");
+const pct = x => (x*100).toFixed(0) + "%";
+const poolById = Object.fromEntries(D.pools.map(p => [p.id, p]));
+
+// ---- strategy cards
+document.getElementById("cards").innerHTML = D.res.strategies.map((s,i) => `
+  <div class="card ${i==3?"hl":""}"><div class="t">${s.name}</div>
+  <div class="v">₹${s.avg.toFixed(2)}<span style="font-size:13px;font-weight:400;color:var(--mut)"> /shipment</span></div>
+  <div class="s">${s.pct.toFixed(1)}% saved · ${s.note}</div>
+  <div class="bar"><i style="width:${Math.min(100,s.pct*2.5)}%"></i></div></div>`).join("");
+
+// ---- sensitivity tables
+const scs = [0.5,0.75,1.0], rads = [20,40,80];
+document.getElementById("sens").innerHTML = "<table><tr><th>radius</th>" + scs.map(s=>`<th>${pct(s)} of tiers</th>`).join("") + "</tr>" +
+  rads.map(r => `<tr><td>${r} km</td>` + scs.map(s => { const x = D.res.sensitivity.find(z => z.radius==r && z.tier_scale==s);
+    const cur = r==D.res.params.radius_km && s==1; return `<td class="${cur?"good":""}">${x.pct.toFixed(1)}%</td>`; }).join("") + "</tr>").join("") + "</table>";
+document.getElementById("costs").innerHTML = "<table><tr><th>cost / pool / month</th><th>pools kept</th><th>saved</th></tr>" +
+  D.res.cost_sensitivity.map(c => `<tr><td>${inr(c.pool_cost)}</td><td>${c.pools}</td><td class="${c.pool_cost==D.res.params.pool_cost?"good":""}">${c.pct.toFixed(1)}%</td></tr>`).join("") + "</table>";
+
+// ---- graph nodes
+const nodes = [], links = [];
+const pn = {};
+D.pools.forEach((p,i) => {
+  const hubs = {}; D.sellers.filter(s => s.pool==p.id).forEach(s => hubs[s.hub] = (hubs[s.hub]||0)+1);
+  p.hub = Object.entries(hubs).sort((a,b)=>b[1]-a[1])[0][0];
+  p.top = Math.max(...p.lanes.map(l => l.disc));
+  const n = {t:"p", id:p.id, p, r: 9 + Math.sqrt(p.volume)/5.2, x:0, y:0, vx:0, vy:0}; pn[p.id] = n; nodes.push(n);
+});
+D.sellers.forEach(s => {
+  const n = {t:"s", id:s.id, s, r:3.4, x:0, y:0, vx:0, vy:0}; nodes.push(n);
+  if (s.pool) links.push({a:n, b:pn[s.pool]});
+});
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+let W=0,H=0,sel=null;
+function layout() {
+  const dpr = window.devicePixelRatio||1; W = cv.clientWidth; H = cv.clientHeight; cv.width = W*dpr; cv.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+  // seed: pools on an ellipse, their sellers around them; solo sellers in a bottom band
+  const np = D.pools.length;
+  D.pools.forEach((p,i) => { const a = i/np*Math.PI*2 - Math.PI/2; pn[p.id].x = W/2 + Math.cos(a)*W*0.32; pn[p.id].y = H*0.44 + Math.sin(a)*H*0.30; });
+  let k = 0;
+  nodes.forEach(n => { if (n.t=="s") { if (n.s.pool) { const c = pn[n.s.pool]; n.x = c.x + (Math.random()-.5)*60; n.y = c.y + (Math.random()-.5)*60; }
+    else { n.x = 40 + (k++ * 53) % (W-80); n.y = H - 40 + (Math.random()-.5)*20; } } });
+  for (let it=0; it<420; it++) tick(1 - it/420);
+  draw();
+}
+function tick(alpha) {
+  for (let i=0;i<nodes.length;i++) for (let j=i+1;j<nodes.length;j++) {
+    const a=nodes[i], b=nodes[j]; let dx=b.x-a.x, dy=b.y-a.y, d2=dx*dx+dy*dy+0.01;
+    const minD = a.r+b.r+3; if (d2 > 160*160) continue; const d=Math.sqrt(d2);
+    const f = (a.t=="p"&&b.t=="p" ? 2600 : 60) / d2 + (d<minD ? (minD-d)*0.3 : 0); dx/=d; dy/=d;
+    a.vx-=dx*f*alpha; a.vy-=dy*f*alpha; b.vx+=dx*f*alpha; b.vy+=dy*f*alpha;
+  }
+  links.forEach(l => { const dx=l.b.x-l.a.x, dy=l.b.y-l.a.y, d=Math.sqrt(dx*dx+dy*dy)+0.01, rest=l.b.r+10+Math.sqrt(l.b.p.size)*3.2, f=(d-rest)*0.04;
+    l.a.vx+=dx/d*f; l.a.vy+=dy/d*f; l.b.vx-=dx/d*f*0.15; l.b.vy-=dy/d*f*0.15; });
+  nodes.forEach(n => { if (n.t=="s" && !n.s.pool) { n.vy += (H-34-n.y)*0.02; }
+    if (n.t=="p") { n.vx += (W/2-n.x)*0.002; n.vy += (H*0.44-n.y)*0.002; }
+    n.vx*=0.82; n.vy*=0.82; n.x=Math.max(14,Math.min(W-14,n.x+n.vx)); n.y=Math.max(14,Math.min(H-(n.t=="s"&&!n.s.pool?14:50),n.y+n.vy)); });
+}
+function draw() {
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle = "rgba(0,0,0,.09)"; ctx.lineWidth = 1;
+  links.forEach(l => { ctx.beginPath(); ctx.moveTo(l.a.x,l.a.y); ctx.lineTo(l.b.x,l.b.y); ctx.stroke(); });
+  const solo = nodes.filter(n => n.t=="s" && !n.s.pool);
+  if (solo.length) { ctx.fillStyle="#6b6a63"; ctx.font="12px system-ui"; ctx.fillText("shipping alone (" + solo.length + " sellers): nearby volume too thin for a tier", 14, H-58); }
+  nodes.forEach(n => { if (n.t!="s") return; ctx.beginPath(); ctx.arc(n.x,n.y,n.r,0,7);
+    const c = HUBCOL[n.s.hub]; if (n.s.pool) { ctx.fillStyle=c; ctx.fill(); } else { ctx.fillStyle="#fff"; ctx.fill(); ctx.strokeStyle=c; ctx.lineWidth=1.4; ctx.stroke(); }
+    if (sel && sel.id==n.id) { ctx.strokeStyle="#000"; ctx.lineWidth=2; ctx.stroke(); } });
+  nodes.forEach(n => { if (n.t!="p") return; const c = HUBCOL[n.p.hub];
+    ctx.beginPath(); ctx.arc(n.x,n.y,n.r,0,7); ctx.fillStyle="#fff"; ctx.fill(); ctx.strokeStyle=c; ctx.lineWidth = 2 + n.p.top*8; ctx.stroke();
+    if (sel && sel.id==n.id) { ctx.beginPath(); ctx.arc(n.x,n.y,n.r+5,0,7); ctx.strokeStyle="#000"; ctx.lineWidth=1.5; ctx.stroke(); }
+    ctx.fillStyle="#1d1d1b"; ctx.textAlign="center"; ctx.font="600 12px system-ui"; ctx.fillText("−"+pct(n.p.top), n.x, n.y+4);
+    ctx.font="11px system-ui"; ctx.lineJoin="round"; ctx.strokeStyle="rgba(255,255,255,.92)"; ctx.lineWidth=4; ctx.strokeText(n.p.name, n.x, n.y+4+n.r*0.0+14+ (n.r>0?0:0)); ctx.fillStyle="#2b2a27"; ctx.fillText(n.p.name, n.x, n.y+4+14); ctx.textAlign="start"; });
+}
+document.getElementById("legend").innerHTML = Object.entries(HUBCOL).map(([h,c]) => `<span style="--c:${c}">${h}</span>`).join("") +
+  "<span style='--c:#fff;'>ring = pool (thicker = bigger discount) · hollow dot = solo seller</span>";
+
+// ---- panel
+function laneRows(p) { return p.lanes.map(l => `<tr><td>${l.dest}</td><td>${l.vol}</td><td>${l.courier}</td>
+  <td class="${l.disc>0?"good":""}">${l.disc>0?"−"+pct(l.disc):"–"}</td><td>₹${l.rate.toFixed(1)}</td>
+  <td class="need">${l.need?`+${l.need} → −${pct(l.next_disc)}`:"top tier"}</td></tr>`).join(""); }
+function showPool(p) {
+  const rec = D.res.recruit[p.id]||[];
+  document.getElementById("panel").innerHTML = `<h2>Pool ${p.id} · ${p.name}</h2>
+    <div class="sub">${p.size} sellers · ${p.volume.toLocaleString("en-IN")} orders/month · every pair within ${D.res.params.radius_km} km</div>
+    <div><b class="good">${inr(p.net)}</b> saved per month, after ${inr(p.cost)} pool cost (${inr(p.gross)} gross)</div>
+    <table style="margin-top:10px"><tr><th>to</th><th>orders</th><th>courier</th><th>off</th><th>₹/ship</th><th>next tier</th></tr>${laneRows(p)}</table>
+    <div class="note">Each destination is priced on the pool's combined volume to it. "next tier" = extra monthly orders on that lane to unlock the next discount.</div>
+    <h2 style="margin-top:14px;font-size:14px">What if…? Solo sellers who could join</h2>
+    ${rec.length ? `<table><tr><th>seller</th><th>orders</th><th>pool gains</th></tr>${rec.map(r=>`<tr><td>${r.seller}</td><td>${r.orders}</td><td class="good">+${inr(r.gain)}/mo</td></tr>`).join("")}</table>`
+      : `<div class="note">No solo seller within ${D.res.params.radius_km} km of every member would add value.</div>`}`;
+}
+function showSeller(s) {
+  const p = s.pool ? poolById[s.pool] : null, retail = D.res.params.retail;
+  const lanes = Object.entries(s.lanes).sort((a,b)=>b[1]-a[1]).map(([d,n]) => {
+    const pl = p && p.lanes.find(l => l.dest==d); return `<tr><td>${d}</td><td>${n}</td><td>₹${retail.toFixed(1)}</td><td class="${pl?"good":""}">${pl?"₹"+pl.rate.toFixed(1):"–"}</td></tr>`; }).join("");
+  document.getElementById("panel").innerHTML = `<h2>Seller ${s.id}</h2>
+    <div class="sub">${s.cat} · picks up in ${s.zone} · ${s.orders} orders/month</div>
+    ${p ? `<div>In pool <b>${p.id} · ${p.name}</b>. Saves <b class="good">${inr(s.save)}</b>/month (net of its ${inr(p.cost/p.size)} share of pool cost).</div>`
+        : `<div>Ships alone at retail <b>₹${retail.toFixed(1)}</b>/shipment: no pool within reach has enough combined volume to cover its cost.</div>`}
+    <table style="margin-top:10px"><tr><th>to</th><th>orders</th><th>alone</th><th>pooled</th></tr>${lanes}</table>`;
+}
+function summary() {
+  document.getElementById("panel").innerHTML = `<h2>${D.pools.length} pools found</h2>
+    <div class="sub">${D.res.sellers - D.res.solo_sellers} of ${D.res.sellers} sellers pooled</div>
+    <table><tr><th>pool</th><th>sellers</th><th>orders</th><th>net / mo</th></tr>${[...D.pools].sort((a,b)=>b.net-a.net).map(p=>`<tr><td>${p.id} ${p.name}</td><td>${p.size}</td><td>${p.volume}</td><td class="good">${inr(p.net)}</td></tr>`).join("")}</table>
+    <div class="note">Click any pool to see its lanes and the discount tier each reached.</div>`;
+}
+cv.addEventListener("click", e => {
+  const r = cv.getBoundingClientRect(), x = e.clientX-r.left, y = e.clientY-r.top;
+  let best=null, bd=1e9; nodes.forEach(n => { const d=Math.hypot(n.x-x,n.y-y)-n.r; if (d<bd) {bd=d; best=n;} });
+  if (best && bd < 6) { sel=best; best.t=="p" ? showPool(best.p) : showSeller(best.s); } else { sel=null; summary(); }
+  draw();
+});
+window.addEventListener("resize", layout);
+summary(); layout();
+</script>
+</body>
+</html>

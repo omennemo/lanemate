@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getInit, getState } from "./api.js";
+import { BACKEND, getInit, getState, onProgress } from "./api.js";
 import Controls, { DEFAULTS } from "./components/Controls.jsx";
 import StrategyCards from "./components/StrategyCards.jsx";
 import GraphView from "./components/GraphView.jsx";
@@ -16,9 +16,11 @@ export default function App() {
   const [selected, setSelected] = useState(null);
   const [tab, setTab] = useState("details");
   const [stored, setStored] = useState(null);
+  const [progress, setProgress] = useState("");
   const seq = useRef(0);
 
   useEffect(() => {
+    onProgress(setProgress);   // registered before getInit so no boot message is missed
     getInit().then((d) => { setInit(d); setStored(d.stored); }).catch((e) => setError(e.message));
   }, []);
 
@@ -40,9 +42,10 @@ export default function App() {
   const sellers = init?.sellers;
   const graph = useMemo(() => data && sellers && { pools: data.pools, assign: data.assign }, [data, sellers]);
 
-  if (error && !data) return <div className="fatal"><h1>LaneMate</h1><p role="alert">Could not reach the API: {error}</p>
-    <p>Start it with <code>python3 src/app.py</code> and reload.</p></div>;
-  if (!init || !data) return <div className="fatal"><h1>LaneMate</h1><p>Loading the graph…</p></div>;
+  if (error && !data) return <div className="fatal"><h1>LaneMate</h1><p role="alert">{BACKEND === "wasm" ? "Could not start the in-browser Relate engine" : "Could not reach the API"}: {error}</p>
+    {BACKEND === "api" && <p>Start it with <code>python3 src/app.py</code> and reload.</p>}</div>;
+  if (!init || !data) return <div className="fatal"><h1>LaneMate</h1><p>{progress || "Loading the graph…"}</p>
+    {BACKEND === "wasm" && <p className="hint">First load downloads the Relate engine (about 3 MB compressed), then builds the graph in your browser. This takes a few seconds.</p>}</div>;
 
   return (
     <div className="app">
@@ -50,6 +53,7 @@ export default function App() {
         <div>
           <h1>LaneMate</h1>
           <p>Small sellers can't reach courier volume discounts alone. LaneMate finds who can ship together, within one pickup run, and prices what their combined volume unlocks. Synthetic data; rate cards are illustrative.</p>
+          {BACKEND === "wasm" && <p className="badge">Relate is running in your browser (WebAssembly). Nothing is sent to a server.</p>}
         </div>
         {stored && <StoreBar stored={stored} data={data} onStored={setStored} busy={busy} />}
       </header>
@@ -68,7 +72,7 @@ export default function App() {
             : <CypherConsole />}
         </aside>
       </div>
-      <footer>Pool discovery over {sellers.length} sellers took {data.ms} ms. Pools shown are computed live from the Relate graph's NEAR edges; "Save to Relate" persists them.</footer>
+      <footer>Pool discovery over {sellers.length} sellers took {data.ms} ms. Pools shown are computed live from the Relate graph's NEAR edges; "Save to Relate" persists them{BACKEND === "wasm" ? " in this browser tab's Relate store" : ""}.</footer>
     </div>
   );
 }

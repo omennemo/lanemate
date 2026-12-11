@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { runCypher } from "../api.js";
+import { BACKEND, runCypher } from "../api.js";
 
 const EXAMPLES = [
   ["Pools in the store", "MATCH (p:Pool) RETURN p.id AS pool, p.name AS name, p.size AS sellers, p.volume AS orders, round(p.net_saving) AS net_saving_inr ORDER BY orders DESC"],
@@ -23,7 +23,7 @@ export default function CypherConsole() {
   return (
     <>
       <h2>Cypher console</h2>
-      <div className="sub">Read-only queries against the saved Relate store (<code>data/pool.rl</code>). Use <b>Save to Relate</b> to store the pools you are looking at.</div>
+      <div className="sub">Read-only queries against the saved Relate store {BACKEND === "wasm" ? "running in this tab (seeded from the repo's data/pool.rl)" : <>(<code>data/pool.rl</code>)</>}. Use <b>Save to Relate</b> to store the pools you are looking at.</div>
       <div className="chips">{EXAMPLES.map(([l, s]) => <button key={l} className="chip" onClick={() => setQ(s)}>{l}</button>)}</div>
       <textarea value={q} spellCheck={false} onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") run(); }} aria-label="Cypher query" />

@@ -65,7 +65,7 @@ def load():
     di = {d: i for i, d in enumerate(dests)}
     sellers = {r["id"]: dict(r) for r in query(
         "MATCH (s:Seller)-[:PICKS_UP_FROM]->(z:Zone)-[:IN_HUB]->(h:Hub) "
-        "RETURN s.id AS id, s.orders AS orders, z.name AS zone, h.name AS hub, s.category AS cat")}
+        "RETURN s.id AS id, s.orders AS orders, z.name AS zone, h.name AS hub, s.category AS cat ORDER BY id")}
     for s in sellers.values(): s["vec"] = [0] * len(dests)
     for r in query("MATCH (s:Seller)-[x:SHIPS_ON]->(d:Dest) RETURN s.id AS s, d.name AS d, x.orders AS n"):
         sellers[r["s"]]["vec"][di[r["d"]]] = r["n"]
